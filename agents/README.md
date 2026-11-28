@@ -2,9 +2,22 @@
 
 `penguin_agent:PenguinAgent` is a Harbor [installed agent](https://harborframework.com/docs) that runs the PenguinHarness CLI inside each task container. It measures PenguinHarness as shipped: the stock `default_agent` of the installed release, driven headless by `penguin run`.
 
+## Prepare the adapter
+
+From your experiment directory, check out the shared adapter once and record the commit printed below. Use this checkout for all Benchmarks and repetitions in the experiment.
+
 ```bash
-export PYTHONPATH="$PWD/agents"          # from the repository root
-uvx --from harbor==0.23.0 harbor run -p data/penguinharness-benchmark-sec-e/tasks -i music-harmony \
+git clone --branch main --depth 1 --filter=blob:none --sparse https://github.com/Prism-Shadow/penguin-harness-benchmark.git penguin-benchmark-adapter
+git -C penguin-benchmark-adapter sparse-checkout set agents
+export ADAPTER_DIR="$(git -C penguin-benchmark-adapter rev-parse --show-toplevel)/agents"
+git -C "$ADAPTER_DIR" rev-parse HEAD
+```
+
+Run Harbor from the task data checkout specified by the Case.
+
+```bash
+export PYTHONPATH="$ADAPTER_DIR"
+uvx --from harbor==0.23.0 harbor run -p penguinharness-benchmark-sec-e/tasks -i music-harmony \
   -a penguin_agent:PenguinAgent -m deepseek/deepseek-flash --ak thinking=max -y
 ```
 
@@ -12,11 +25,11 @@ uvx --from harbor==0.23.0 harbor run -p data/penguinharness-benchmark-sec-e/task
 
 1. **Install** (Harbor's setup phase, task network policy of the environment): installs `curl`, `xz`, `tar` and CA certificates with the image's package manager if missing; Node.js (`node_version`, checksum-verified from `node_dist_url`) and `@prismshadow/penguin-cli@<penguin_version>` from npm into `/opt/penguin-bench`. With `install_bundle` it instead unpacks a prebuilt bundle there, with no package manager or network involved. Nothing is added to the image's PATH, so the agent's shell commands keep the task's own toolchain. npm runs with `--ignore-scripts`: the one install script in the tree builds `node-pty`, which only the Web App's terminal loads. About two minutes per trial. The run rules ([Running a task (for agents)](../README.md#running-a-task-for-agents), rule 3) ask for the bundle, built once per checkout; the network install is the fallback when the host cannot build one.
 2. **Model entry**:
-   - **Where it is read.** The adapter reads the model named by `-m <provider>/<model_id>` from this machine's PenguinHarness configuration, `<data root>/<Project>/.project_config.toml`:
+   - **Where it is read.** The adapter reads the model named by `-m <provider>/<model_id>` from this machine's PenguinHarness configuration, `<data root>/projects/<Project>/.project_config.toml` (the pre-0.2.20 `<data root>/<Project>/.project_config.toml` is read as a fallback):
      - the data root is `host_penguin_home`, else `$PENGUIN_HOME`, else `~/.penguin/data`;
      - the Project is `host_project_id`, else `$PENGUIN_PROJECT_ID`, else `default_project`.
    - **How the connection is resolved.** The model's key, base URL and client type are resolved the way PenguinHarness resolves them. Per field, the adapter takes the `[[models]]` entry's own value, else the provider group's `[providers.<provider>]` value (releases after 0.2.13 keep the connection there), else none. The group's key applies only when the entry has no base URL of its own, or one on the same host. A 0.2.13 configuration has no group table, so everything comes from the entry.
-   - **What is written.** That one entry, carrying the resolved connection and its pricing, becomes the container's `/opt/penguin-bench/home/<project_id>/.project_config.toml` (mode 0600), with a `default_model` pointing at it. It is copied with `docker compose cp` from a private temporary file.
+   - **What is written.** That one entry, carrying the resolved connection and its pricing, becomes the container's `/opt/penguin-bench/home/projects/<project_id>/.project_config.toml` (mode 0600), with a `default_model` pointing at it, and a link at `/opt/penguin-bench/home/<project_id>` keeps the pre-0.2.20 path working. It is copied with `docker compose cp` from a private temporary file.
    - **Format, by the `penguin_version` installed:**
      - 0.2.13 and earlier: the entry alone, with an AgentHub client type. An MMSP name is translated; a model from a newer host with no client type gets its id family's client, such as `deepseek-v4` for `deepseek-flash`.
      - Later releases: the entry with an MMSP client type, beside an empty `[providers]` table that marks the file as already in the group format.
@@ -24,7 +37,9 @@ uvx --from harbor==0.23.0 harbor run -p data/penguinharness-benchmark-sec-e/task
    - **Failures.** The step fails before any install work if the model is missing or no key reaches it.
 
    `penguin-install.json` records the format used and where each connection field came from (`model`, `provider` or `none`).
-3. **Run** (agent phase): `run.sh` starts a PenguinHarness server on that data root and runs
+3. **Run** (agent phase): `run.sh` starts a PenguinHarness server on that data root, waits until
+   the Project answers through the local API (the listener is up before the startup provisioning
+   has inserted the Project row), and runs
    ```
    penguin run -m "<instruction>" --workspace <task working directory> \
      --project-id default_project --agent-id default_agent \
@@ -40,7 +55,8 @@ uvx --from harbor==0.23.0 harbor run -p data/penguinharness-benchmark-sec-e/task
 | --- | --- | --- |
 | `thinking` | `max` | `penguin run --thinking`: `low`, `medium`, `high`, `xhigh` or `max` |
 | `penguin_version` | `0.2.13` | npm version of `@prismshadow/penguin-cli`; Harbor's `version` is an alias |
-| `run_timeout` | Harbor's agent timeout − `abort_wait_sec` − 120 s, at most `25m` | `task` uses that per-task budget without the 25m default ceiling, or runs unlimited if the task/job has no agent timeout; unreadable configs are errors. GDPevo uses it to select test 4h, continuous train 6h, or independent train unlimited. `unlimited` explicitly removes the total time limit and requires both job/task agent timeouts to be unset. A finite soft cap (`30s`, `25m`, `4h` or bare seconds) requires Harbor to leave `abort_wait_sec` + 120 s for cleanup. Omitting this option still derives the shorter finite default. |
+| `run_timeout` | Harbor's agent timeout − `abort_wait_sec` − 120 s, at most `25m` | `task` uses that per-task budget without the 25m default ceiling, or runs unlimited if the task/job has no agent timeout; unreadable configs are errors. GDPevo uses it to select test 4h, continuous train 6h, or independent train unlimited. `harbor` uses Harbor’s agent deadline directly. At the deadline, Penguin interrupts the solver and collects usage and traces before grading. `unlimited` explicitly removes the total time limit and requires both job/task agent timeouts to be unset. A finite soft cap (`30s`, `25m`, `4h` or bare seconds) requires Harbor to leave `abort_wait_sec` + 120 s for cleanup. Omitting this option still derives the shorter finite default. |
+| `reserved_timeout_tasks` | empty | Task directory names that use the existing `task` budget in a mixed `run_timeout: harbor` job. |
 | `abort_wait_sec` | `90` | how long an aborted Task may take to wind down |
 | `max_turns` | none (keep the Agent State's value) | LLM requests per Task; `-1` explicitly removes the turn cap. `penguin run` has no turn flag; the adapter sets the Agent's `max_turns` (`system_config.yaml`) through the Agent config API before the run. A capped Task ends with `[reached max turns (N); stopping]` |
 | `time_budget_note` | none (the instruction is passed verbatim) | text placed before the task instruction, followed by a blank line, to tell the agent its time budget when the instruction does not state the cap (`terminal-bench-science` sets it in its `job.yaml`). The trial's `agent_result.metadata.time_budget_note` records it |
@@ -51,7 +67,7 @@ uvx --from harbor==0.23.0 harbor run -p data/penguinharness-benchmark-sec-e/task
 | `node_version` | `24.18.0` | Node.js for the CLI (the runtime the v0.2.13 installer bundles) |
 | `node_dist_url` | `https://nodejs.org/dist` | Node.js release mirror |
 | `npm_registry` | npm's default | npm registry URL |
-| `install_bundle` | none | host path of a bundle built by `agents/make_install_bundle.sh <out.tar.gz> [penguin_version] [node_version]`: Node.js and the CLI installed once on the host, copied into each container and unpacked at `/opt/penguin-bench`. No package manager or network is used in the container's setup phase; the bundle's versions must match `penguin_version` and `node_version` |
+| `install_bundle` | none | host path of a bundle built by `"$ADAPTER_DIR/make_install_bundle.sh" <out.tar.gz> [penguin_version] [node_version]`: Node.js and the CLI installed once on the host, copied into each container and unpacked at `/opt/penguin-bench`. No package manager or network is used in the container's setup phase; the bundle's versions must match `penguin_version` and `node_version` |
 
 ## What lands in the trial directory (`agent/`)
 
