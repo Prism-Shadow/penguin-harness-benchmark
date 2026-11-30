@@ -154,7 +154,7 @@ def test_skill_dir_and_inject_dir_are_refused_for_now(host, name: str) -> None:
 
 
 def test_unmapped_thinking_level_is_refused(host) -> None:
-    # thinking_map.yaml confirms only "max" so far (D-15).
+    # thinking_map.yaml confirms only "max" and "high" so far (D-15).
     with pytest.raises(Exception, match="penguin"):
         _agent(host, thinking="low")
 

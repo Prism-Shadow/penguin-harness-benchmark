@@ -92,7 +92,9 @@ def test_proxy_start_command(tmp_path: Path) -> None:
                  "--upstream-base https://fixture.invalid/api/google", "--log /logs/agent/gemini-proxy.jsonl"):
         assert part in command
     stub.options.thinking = "high"
-    with pytest.raises(ValueError, match="only max"):
+    assert "--thinking-level high" in stub.proxy_start("p", "k", "V")
+    stub.options.thinking = "low"
+    with pytest.raises(ValueError, match="no confirmed Gemini thinkingLevel"):
         stub.proxy_start("p", "k", "V")
 
 

@@ -38,6 +38,15 @@ def test_confirmed_max_row() -> None:
     assert native("pi", "max") == {"thinking": "xhigh"}
 
 
+def test_confirmed_high_row() -> None:
+    # Added 2026-11-30 for the gemini-hydrogen runs: high everywhere, Pi included.
+    assert native("penguin", "high") == {"thinking": "high"}
+    assert native("claude_code", "high") == {"reasoning_effort": "high"}
+    assert native("codex", "high") == {"reasoning_effort": "high"}
+    assert native("pi", "high") == {"thinking": "high"}
+    assert native("dsh", "high") == {"reasoningEffort": "high"}
+
+
 def test_table_covers_every_harness_and_level() -> None:
     table = load_thinking_map()
     assert set(table.harnesses) == set(HARNESSES)
@@ -59,7 +68,7 @@ def test_table_matches_the_parent_agents_options(harness) -> None:
             PARENT_OPTIONS[harness].model_validate({entry.option: value})
 
 
-@pytest.mark.parametrize("level", ["low", "medium", "high", "xhigh"])
+@pytest.mark.parametrize("level", ["low", "medium", "xhigh"])
 @pytest.mark.parametrize("harness", HARNESSES)
 def test_unconfirmed_levels_raise(harness, level) -> None:
     with pytest.raises(ThinkingMapError, match="no confirmed mapping"):

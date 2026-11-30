@@ -71,9 +71,10 @@ GEMINI_PROXY_LOG = "gemini-proxy.jsonl"
 GEMINI_PROXY_KEY_ENV = "GEMINI_PROXY_API_KEY"
 # What the CLI gets instead of the key when the proxy holds it.
 GEMINI_PROXY_PLACEHOLDER_KEY = "fcs-gemini-proxy-placeholder"
-# Unified thinking level -> Gemini thinkingConfig.thinkingLevel. Only max is confirmed (D-15);
-# "max" is accepted by gemini-4-hydrogen (probe1 2c, 2026-11-30).
-GEMINI_THINKING_LEVELS = {"max": "max"}
+# Unified thinking level -> Gemini thinkingConfig.thinkingLevel, for the levels confirmed in
+# thinking_map.yaml (D-15). gemini-4-hydrogen accepts "max" (probe1 2c) and "high" (probe1 2a),
+# both 2026-11-30; the gemini runs use "high".
+GEMINI_THINKING_LEVELS = {"max": "max", "high": "high"}
 PROXY_STOP = "kill $FCS_PROXY_PID 2>/dev/null; wait $FCS_PROXY_PID 2>/dev/null"
 PROXY_USAGE_SOURCE = (
     "gemini-proxy log (gemini-proxy.jsonl; proxy sha256 {sha256}): over its generate requests, "
@@ -295,7 +296,7 @@ class FrontierInstalled:
         if level is None:
             raise ValueError(
                 f"thinking level {self.options.thinking!r} has no confirmed Gemini thinkingLevel "
-                "for the proxy (D-15: only max is mapped)"
+                f"for the proxy (D-15: mapped are {', '.join(sorted(GEMINI_THINKING_LEVELS))})"
             )
         return level
 
