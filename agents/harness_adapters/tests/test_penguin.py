@@ -9,6 +9,7 @@ its parser (agents/penguin_agent/agent.py:345-379 and 758-824), not real CLI out
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import io
 import json
 import tarfile
@@ -255,6 +256,14 @@ def test_entry_protocol() -> None:
     # The profile has no anthropic_base_url, so an Anthropic URL is not one of its URLs.
     with pytest.raises(ValueError, match="is neither"):
         entry_protocol(_entry(base_url="https://fixture.invalid/anthropic"), openai)
+    # PenguinHarness's own Google client (D-53): only a profile with that google_base_url.
+    google = dataclasses.replace(
+        openai, openai_base_url=None, google_base_url="https://fixture.invalid/google"
+    )
+    google_entry = _entry(base_url="https://fixture.invalid/google/", client_type="google-genai")
+    assert entry_protocol(google_entry, google) == "google-generatecontent"
+    with pytest.raises(ValueError, match="nor google_base_url"):
+        entry_protocol(google_entry, openai)
 
 
 # -- the Agent State -----------------------------------------------------------------------

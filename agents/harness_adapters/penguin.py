@@ -428,8 +428,9 @@ def entry_protocol(entry: dict[str, Any], profile: ModelProfile) -> str:
     """The wire protocol of the host entry, from which of the profile's URLs it uses.
 
     The entry must name its base_url explicitly and it must be the profile's
-    ``anthropic_base_url`` (anthropic-messages) or ``openai_base_url`` (openai-responses for a
-    responses client type, else openai-chat); only host names appear in errors.
+    ``anthropic_base_url`` (anthropic-messages), ``openai_base_url`` (openai-responses for a
+    responses client type, else openai-chat) or ``google_base_url`` (google-generatecontent:
+    PenguinHarness's own google-genai client, no proxy; D-53); only host names appear in errors.
     """
     base = entry.get("base_url")
     if not isinstance(base, str) or not base.strip():
@@ -443,7 +444,9 @@ def entry_protocol(entry: dict[str, Any], profile: ModelProfile) -> str:
     if profile.openai_base_url and base == profile.openai_base_url.rstrip("/"):
         client = str(entry.get("client_type") or "").lower()
         return "openai-responses" if "responses" in client else "openai-chat"
+    if profile.google_base_url and base == profile.google_base_url.rstrip("/"):
+        return "google-generatecontent"
     raise ValueError(
         f"the host PenguinHarness entry's base_url (host {urlsplit(base).hostname}) is neither "
-        f"openai_base_url nor anthropic_base_url of profile {profile.name}"
+        f"openai_base_url, anthropic_base_url nor google_base_url of profile {profile.name}"
     )

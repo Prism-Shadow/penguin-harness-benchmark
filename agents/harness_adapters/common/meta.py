@@ -54,6 +54,8 @@ PROTOCOL_URL_FIELDS = {
     "anthropic-messages": "anthropic_base_url",
     "openai-chat": "openai_base_url",
     "openai-responses": "openai_base_url",
+    # PenguinHarness's own google-genai client, straight to the profile's Google URL (D-53).
+    "google-generatecontent": "google_base_url",
 }
 
 # A client protocol carried by common/gemini_proxy.py to Google's generateContent (D-22);
