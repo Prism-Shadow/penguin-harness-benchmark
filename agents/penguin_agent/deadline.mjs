@@ -7,11 +7,12 @@ import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const [deadlineFile, receiptFile, secondsText, graceText, command, ...args] = process.argv.slice(2);
-const seconds = Number(secondsText);
-const grace = Number(graceText);
-if (!command || !deadlineFile?.startsWith('/') || !receiptFile?.startsWith('/') ||
-    !Number.isInteger(seconds) || seconds <= 0 || !Number.isInteger(grace) || grace < 0) {
-  console.error('deadline: expected absolute deadline/receipt paths, positive seconds, nonnegative grace, command');
+const seconds = /^[1-9]\d*$/.test(secondsText ?? '') ? Number(secondsText) : NaN;
+const grace = /^\d+$/.test(graceText ?? '') ? Number(graceText) : NaN;
+if (!command || !deadlineFile?.startsWith('/') || deadlineFile === '/' || deadlineFile.endsWith('/') ||
+    !receiptFile?.startsWith('/') || receiptFile === '/' || receiptFile.endsWith('/') ||
+    !Number.isSafeInteger(seconds) || seconds <= 0 || !Number.isSafeInteger(grace) || grace < 0) {
+  console.error('deadline: expected absolute deadline/receipt file paths, positive seconds, nonnegative grace, command');
   process.exit(2);
 }
 function atomic(path, value) {
@@ -54,4 +55,11 @@ child.on('exit', (code, sig) => {
   // and collects costs/traces next, including when the CLI needed SIGKILL.
   process.exitCode = state.timed_out ? 0 : (code ?? 3);
 });
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => signal(sig));
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    signal(sig);
+    if (!killTimer && !finished) {
+      killTimer = setTimeout(() => signal('SIGKILL'), grace * 1000);
+    }
+  });
+}

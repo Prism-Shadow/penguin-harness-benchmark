@@ -212,8 +212,13 @@ class PenguinOptions(InstalledAgentOptions):
         if self.time_budget_note is not None and not self.time_budget_note.strip():
             raise ValueError("time_budget_note must not be blank; leave it unset instead")
         if self.deadline_file is not None:
-            if not self.deadline_file.startswith("/") or ".." in Path(self.deadline_file).parts:
-                raise ValueError("deadline_file must be an absolute container path without '..'")
+            if (
+                not self.deadline_file.startswith("/")
+                or self.deadline_file == "/"
+                or self.deadline_file.endswith("/")
+                or ".." in Path(self.deadline_file).parts
+            ):
+                raise ValueError("deadline_file must be an absolute container file path without '..'")
             if self.run_timeout in ("unlimited", "harbor"):
                 raise ValueError("deadline_file requires a finite soft run_timeout (not 'unlimited' or 'harbor')")
         for name in ("project_id", "agent_id", "host_project_id"):
@@ -509,8 +514,6 @@ class PenguinAgent(BaseInstalledAgent):
         run_timeout = self.run_timeout_sec()
         effective, how = self.harbor_agent_timeout_sec()
         if self._timeout_mode() == "harbor":
-            if self.options.deadline_file is not None:
-                raise ValueError("deadline_file cannot be combined with run_timeout=harbor")
             if effective is None:
                 raise ValueError(f"run_timeout=harbor requires a finite Harbor agent timeout: {how}")
             return
@@ -566,7 +569,10 @@ class PenguinAgent(BaseInstalledAgent):
             await environment.upload_file(ASSETS / name, str(PREFIX / name))
         await self.exec_as_root(
             environment,
-            command=f"chmod 755 {PREFIX}/node_install.sh {PREFIX}/run.sh && chmod 644 {PREFIX}/helper.mjs",
+            command=(
+                f"chmod 755 {PREFIX}/node_install.sh {PREFIX}/run.sh && "
+                f"chmod 644 {PREFIX}/helper.mjs {PREFIX}/deadline.mjs"
+            ),
         )
 
         # The throw-away data root, owned by the user the agent runs as.

@@ -220,13 +220,64 @@ setInterval(() => {}, 50);
             self.assertTrue(outcome["timed_out"])
             self.assertEqual(outcome["status"], "timed_out")
 
+    @unittest.skipUnless(shutil.which("node"), "Node required for supervisor tests")
+    def test_rejects_empty_grace_and_directory_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)
+            for bad_args in (
+                [str(p / "deadline"), str(p / "receipt"), "5", "", shutil.which("node"), "-e", "process.exit(0)"],
+                ["/", str(p / "receipt"), "5", "1", shutil.which("node"), "-e", "process.exit(0)"],
+                [str(p) + "/", str(p / "receipt"), "5", "1", shutil.which("node"), "-e", "process.exit(0)"],
+            ):
+                r = subprocess.run([shutil.which("node"), str(SUPERVISOR), *bad_args], capture_output=True, timeout=5)
+                self.assertEqual(r.returncode, 2, bad_args)
+
+    @unittest.skipUnless(shutil.which("node"), "Node required for run.sh tests")
+    def test_stale_receipt_cleared_and_completed_status_preserved(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)
+            prefix, logs, home, workspace = _make_run_fixture(p, sigint_status="completed")
+            (logs / "penguin").mkdir(parents=True)
+            (logs / "penguin/deadline.json").write_text('{"timed_out":true}\n')
+            env = dict(
+                os.environ,
+                PATH=str(Path(shutil.which("node")).parent) + os.pathsep + os.environ["PATH"],
+                PENGUIN_HOME=str(home),
+                PB_PREFIX=str(prefix),
+                PB_LOGS=str(logs),
+                PB_PROJECT="p",
+                PB_AGENT="a",
+                PB_PROVIDER="fixture",
+                PB_MODEL="test",
+                PB_THINKING="max",
+                PB_TIMEOUT="bad",
+                PB_ABORT_WAIT="1",
+                PB_MAX_TURNS="",
+                PB_DEADLINE_FILE=str(p / "deadline.json"),
+            )
+            r = subprocess.run(["bash", str(RUN_SH)], cwd=workspace, env=env, capture_output=True, timeout=12)
+            self.assertEqual(r.returncode, 2)
+            outcome = json.loads((logs / "penguin-outcome.json").read_text())
+            self.assertFalse(outcome["timed_out"])
+
+            # If CLI completed right as deadline fired, preserve status="completed".
+            env["PB_TIMEOUT"] = "1s"
+            r = subprocess.run(["bash", str(RUN_SH)], cwd=workspace, env=env, capture_output=True, timeout=12)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            outcome = json.loads((logs / "penguin-outcome.json").read_text())
+            self.assertEqual(outcome["status"], "completed")
+            self.assertFalse(outcome["timed_out"])
+
     def test_opt_in_shell_contract_leaves_default_timeout_path(self) -> None:
         text = RUN_SH.read_text()
         self.assertIn('"$PB_PREFIX/deadline.mjs"', text)
+        self.assertIn('rm -f "$OUT/penguin/deadline.json"', text)
         self.assertIn('elif [ -n "${PB_TIMEOUT:-}" ]', text)
         self.assertIn('TIMEOUT_ARGS=(--timeout "$PB_TIMEOUT")', text)
         self.assertLess(text.index("set-max-turns"), text.index('"$PB_PREFIX/deadline.mjs"'))
-        self.assertLess(text.index('"$HELPER" abort'), text.index('[ -f "$OUT/penguin/deadline.json" ]'))
+        self.assertLess(text.index('"$HELPER" abort'), text.index('STATUS="timed_out"'))
+        agent_text = (PENGUIN_AGENT_DIR / "agent.py").read_text()
+        self.assertIn('chmod 644 {PREFIX}/helper.mjs {PREFIX}/deadline.mjs', agent_text)
 
 
 if __name__ == "__main__":
