@@ -11,6 +11,7 @@ Each data repository carries its task licences, source attribution and upstream 
 - [Terminal-Bench 2.0](https://github.com/Prism-Shadow/terminal-bench-2-0/blob/772a78a3dc498905b30bceeeec81ac3f91bd52f9/NOTICE)
 - [Terminal-Bench 2.1](https://github.com/Prism-Shadow/terminal-bench-2-1/blob/93447c3826f085f48fe01db07d50c656980dc425/NOTICE)
 - [Terminal-Bench](https://github.com/Prism-Shadow/terminal-bench/blob/b8755f9d21e286e6215e76a835fa149c9767a9d9/NOTICE)
+- [FrontierHarness Eval v1.1](packages/frontierharness-eval-v1-1/README.md#source-licenses-and-notices)
 - [Biomedical Repeated Measures](https://github.com/Prism-Shadow/biomedical-repeated-measures/blob/5a0465b1230455edfd5cba5a01119d21e8fc2888/THIRD_PARTY_NOTICES.md)
 - [GDPevo](https://github.com/Prism-Shadow/gdpevo-essential/blob/57a905a9918f6f5ba989df0f94ce01fb379a55f9/THIRD_PARTY_NOTICES.md)
 - [SWE-bench Verified held-out 100](https://github.com/Prism-Shadow/swe-bench-verified/blob/34cd62b72c0ab7aa46fbb03d5e77ab4b17fc3bbc/THIRD_PARTY_NOTICES.md)
