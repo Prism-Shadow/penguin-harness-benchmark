@@ -33,9 +33,13 @@ function sleep(ms) {
 
 function runStatus(file) {
   try {
-    const parsed = JSON.parse(fs.readFileSync(file, "utf8").trim().split("\n").pop());
+    const lastLine = fs.readFileSync(file, "utf8").trim().split("\n").pop();
+    // The 0.2.20 headless approval prompt may share a line with the JSON result.
+    const line = lastLine.replace(/^(?:\? Approve this tool call\? \[Y\/n\] )+/, "");
+    const parsed = JSON.parse(line);
     const status = typeof parsed.status === "string" ? parsed.status : "error";
     const sessionId = typeof parsed.sessionId === "string" ? parsed.sessionId : "-";
+    if (line !== lastLine) fs.writeFileSync(file, line + "\n");
     process.stdout.write(`${status} ${sessionId}\n`);
   } catch {
     process.stdout.write("error -\n");
