@@ -1,12 +1,12 @@
 # 复现 #173：Step-5 直答、原版 PenguinHarness、PenguinHarness + OPRO
 
-所有记录在 [`Nhckdvrl/blocker-step-opro-records@75481e4`](https://github.com/Nhckdvrl/blocker-step-opro-records/tree/75481e4f7e901a2807667e2f5febb7bb1d1e6e63)，状态包在它的 Release `v1`。
+所有记录在 [`Nhckdvrl/blocker-step-opro-records@c92458e`](https://github.com/Nhckdvrl/blocker-step-opro-records/tree/c92458ea5996690f4101f409720b114683d78279)，状态包在它的 Release `v1`。
 
 ## 1. 从公开记录重算全部分数（只需要 Python 3 标准库）
 
 ```bash
 git clone https://github.com/Nhckdvrl/blocker-step-opro-records records
-git -C records checkout --detach 75481e4f7e901a2807667e2f5febb7bb1d1e6e63
+git -C records checkout --detach c92458ea5996690f4101f409720b114683d78279
 python3 records/tools/recompute173.py records --check experiments/blocker-disclosure-zh
 ```
 
