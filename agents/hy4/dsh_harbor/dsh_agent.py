@@ -9,6 +9,8 @@ Adapter options (Harbor `--ak KEY=VALUE`):
     node_version   Node.js version installed in the container (default 22.17.0)
     effort         reasoning effort written into the profile (default high)
     run_timeout    soft wall-clock cap for the shot, e.g. 15m (optional)
+    time_budget_note  text placed before the task instruction, followed by
+                   a blank line (e.g. a time-budget notice, optional)
     max_tokens     per-step output cap in the model route (default 65536)
     api            provider api style in settings.yaml (default openai-completions)
 
@@ -72,6 +74,14 @@ class DshOptions(InstalledAgentOptions):
         Field(description="Reasoning effort written into the profile."),
     ] = "high"
     run_timeout: str | None = Field(default=None, description="Soft wall-clock cap, e.g. 15m.")
+    time_budget_note: str | None = Field(
+        default=None,
+        description=(
+            "Text placed before the task instruction, followed by a blank line: a way to tell "
+            "the agent its time budget when the instruction does not state the cap. Recorded in "
+            "the trial's metadata. None (the default) passes the instruction verbatim."
+        ),
+    )
     max_tokens: int = Field(default=65536, description="Per-step output cap.")
     api: str = Field(default="openai-completions", description="Provider api style.")
 
@@ -93,6 +103,8 @@ class DshAgent(BaseInstalledAgent):
             raise ValueError(f"invalid effort {self.options.effort!r}, expected one of {_EFFORTS}")
         if self.options.run_timeout is not None:
             duration_seconds(self.options.run_timeout)
+        if self.options.time_budget_note is not None and not self.options.time_budget_note.strip():
+            raise ValueError("time_budget_note must not be blank; leave it unset instead")
 
     @staticmethod
     @override
@@ -242,6 +254,8 @@ class DshAgent(BaseInstalledAgent):
         environment: BaseEnvironment,
         context: AgentContext,
     ) -> None:
+        if self.options.time_budget_note is not None:
+            instruction = f"{self.options.time_budget_note.strip()}\n\n{instruction}"
         with tempfile.NamedTemporaryFile("w", prefix="dsh-instruction-", delete=False) as handle:
             handle.write(instruction)
             local = handle.name
@@ -280,6 +294,7 @@ class DshAgent(BaseInstalledAgent):
             "run_timeout_sec": (
                 duration_seconds(self.options.run_timeout) if self.options.run_timeout else None
             ),
+            "time_budget_note": self.options.time_budget_note,
             "usage_source": "dsh session logs" if usage is not None else "unavailable",
         }
         context.metadata = {**(context.metadata or {}), **metadata}

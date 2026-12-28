@@ -6,13 +6,10 @@
  import shlex
  from pathlib import PurePosixPath
  from typing import Annotated, Any, Literal, override
-@@ -30,17 +31,30 @@
- _MODELS_FILENAME = "models.json"
- _CUSTOM_PROVIDER = "harbor-endpoint"
+@@ -32,6 +33,16 @@
  
--_PI_THINKING_CHOICES = ("off", "minimal", "low", "medium", "high", "xhigh")
-+_PI_THINKING_CHOICES = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
-+
+ _PI_THINKING_CHOICES = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
+ 
 +_DURATION_RE = re.compile(r"^([1-9][0-9]*)([smh]?)$")
 +_DURATION_UNITS = {"": 1, "s": 1, "m": 60, "h": 3600}
 +
@@ -22,42 +19,49 @@
 +    if match is None:
 +        raise ValueError(f"invalid duration {duration!r} (use forms like 90s, 15m, 2h)")
 +    return int(match.group(1)) * _DURATION_UNITS[match.group(2)]
- 
++
  
  class PiOptions(InstalledAgentOptions):
      thinking: Annotated[
--        Literal["off", "minimal", "low", "medium", "high", "xhigh"] | None,
-+        Literal["off", "minimal", "low", "medium", "high", "xhigh", "max"] | None,
-         Cli("--thinking"),
-     ] = Field(default=None, description="Thinking level.")
+@@ -41,6 +52,17 @@
      model_api: str | None = Field(
          default=None, description="API style for a custom endpoint."
      )
 +    run_timeout: str | None = Field(
 +        default=None, description="Agent-side wall-clock cap, e.g. 40m."
 +    )
++    time_budget_note: str | None = Field(
++        default=None,
++        description=(
++            "Text placed before the task instruction, followed by a blank line: a way to tell "
++            "the agent its time budget when the instruction does not state the cap. Recorded in "
++            "the trial's metadata. None (the default) passes the instruction verbatim."
++        ),
++    )
  
  
  class Pi(BaseInstalledAgent):
-@@ -61,6 +75,8 @@
+@@ -61,6 +83,10 @@
          if model_api is not None and not isinstance(model_api, str):
              raise TypeError("model_api must be a string")
          super().__init__(*args, model_api=model_api, **kwargs)
 +        if self.options.run_timeout is not None:
 +            _duration_seconds(self.options.run_timeout)
++        if self.options.time_budget_note is not None and not self.options.time_budget_note.strip():
++            raise ValueError("time_budget_note must not be blank; leave it unset instead")
  
      @staticmethod
      @override
-@@ -139,7 +155,7 @@
-                     "baseUrl": endpoint,
-                     "apiKey": f"${api_key_env}",
-                     "api": model_api,
--                    "models": [{"id": model_id}],
-+                    "models": [{"id": model_id, "reasoning": True, "thinkingLevelMap": {"xhigh": "xhigh", "max": "max"}}],
-                 }
-             }
-         }
-@@ -215,6 +231,19 @@
+@@ -185,6 +211,8 @@
+         environment: BaseEnvironment,
+         context: AgentContext,
+     ) -> None:
++        if self.options.time_budget_note is not None:
++            instruction = f"{self.options.time_budget_note.strip()}\n\n{instruction}"
+         escaped_instruction = shlex.quote(instruction)
+ 
+         if not self.model_name or "/" not in self.model_name:
+@@ -215,6 +243,19 @@
              cli_flags += " "
          resume_flag = "--continue " if self._resume else ""
  
@@ -77,7 +81,7 @@
          skills_command = self._build_register_skills_command()
          if skills_command:
              await self.exec_as_agent(environment, command=skills_command)
-@@ -223,13 +252,13 @@
+@@ -223,19 +264,23 @@
              environment,
              command=(
                  f". ~/.nvm/nvm.sh; "
@@ -93,3 +97,20 @@
              ),
              env=env,
          )
+ 
+     @override
+     def populate_context_post_run(self, context: AgentContext) -> None:
++        context.metadata = {
++            **(context.metadata or {}),
++            "time_budget_note": self.options.time_budget_note,
++        }
+         output_file = self.logs_dir / self._OUTPUT_FILENAME
+         if not output_file.exists():
+             return
+@@ -268,4 +313,4 @@
+         context.n_input_tokens = total_input_tokens + total_cache_read_tokens
+         context.n_output_tokens = total_output_tokens
+         context.n_cache_tokens = total_cache_read_tokens
+-        context.cost_usd = total_cost if total_cost > 0 else None
++        context.cost_usd = total_cost if total_cost > 0 else None
+\ No newline at end of file

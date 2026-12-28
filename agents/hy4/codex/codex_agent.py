@@ -37,6 +37,14 @@ class Hy4CodexOptions(CodexOptions):
         default=None,
         description="Agent-side wall-clock cap for codex exec, e.g. 40m.",
     )
+    time_budget_note: str | None = Field(
+        default=None,
+        description=(
+            "Text placed before the task instruction, followed by a blank line: a way to tell "
+            "the agent its time budget when the instruction does not state the cap. Recorded in "
+            "the trial's metadata. None (the default) passes the instruction verbatim."
+        ),
+    )
 
 
 class Hy4Codex(Codex):
@@ -47,6 +55,20 @@ class Hy4Codex(Codex):
         super().__init__(*args, **kwargs)
         if self.options.run_timeout is not None:
             _duration_seconds(self.options.run_timeout)
+        if self.options.time_budget_note is not None and not self.options.time_budget_note.strip():
+            raise ValueError("time_budget_note must not be blank; leave it unset instead")
+
+    async def run(self, instruction: str, environment, context) -> None:
+        if self.options.time_budget_note is not None:
+            instruction = f"{self.options.time_budget_note.strip()}\n\n{instruction}"
+        await super().run(instruction, environment, context)
+
+    def populate_context_post_run(self, context) -> None:
+        super().populate_context_post_run(context)
+        context.metadata = {
+            **(context.metadata or {}),
+            "time_budget_note": self.options.time_budget_note,
+        }
 
     async def install(self, environment) -> None:
         if await self._installed_codex_satisfies_version(environment):
