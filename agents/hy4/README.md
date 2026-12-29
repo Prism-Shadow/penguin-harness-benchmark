@@ -41,6 +41,12 @@ Fields per harness:
 
 No API keys, endpoints, hosts or provider account details are included.
 
+The Sec D `no-budget-notice` archives reference their own evidence snapshots:
+`evidence/max-evidence-<harness>-no-budget-notice.jsonl` (30 records per harness)
+preserves the original trial references for those archives, so the shared
+`max-evidence-<harness>.jsonl` files can be refreshed when trials are rerun
+without invalidating the archived evidence pointers.
+
 ## Reproduction
 
 Each experiment's `meta_info.yaml` records `harness_setting.rerun_command`,
