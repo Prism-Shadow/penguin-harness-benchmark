@@ -45,7 +45,10 @@ The Sec D `no-budget-notice` archives reference their own evidence snapshots:
 `evidence/max-evidence-<harness>-no-budget-notice.jsonl` (30 records per harness)
 preserves the original trial references for those archives, so the shared
 `max-evidence-<harness>.jsonl` files can be refreshed when trials are rerun
-without invalidating the archived evidence pointers.
+without invalidating the archived evidence pointers. The Pi and Codex Sec D
+`first-rerun` archives likewise reference dedicated 30-record snapshots,
+`evidence/max-evidence-{pi,codex}-first-rerun.jsonl`, while the shared
+`max-evidence-{pi,codex}.jsonl` files track the final 2026-12-29 hy4fix7 rerun.
 
 ## Reproduction
 
