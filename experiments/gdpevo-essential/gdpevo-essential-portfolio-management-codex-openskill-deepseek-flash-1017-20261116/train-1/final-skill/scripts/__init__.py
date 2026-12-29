@@ -1,0 +1,1 @@
+"""Portable Asteria Skill resources."""
